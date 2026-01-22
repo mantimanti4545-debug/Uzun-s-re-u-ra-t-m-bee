@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>ClashZone 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:Arial}
+.screen{
+ position:absolute;inset:0;display:flex;
+ flex-direction:column;align-items:center;
+ justify-content:center;background:#111;color:#fff;z-index:10
+}
+button,select{
+ padding:12px;margin:8px;font-size:16px;
+ border:none;border-radius:10px;background:#ff9800;font-weight:bold
+}
+#hud{position:absolute;top:10px;left:10px;color:#fff;z-index:5}
+#joy{
+ position:absolute;bottom:40px;left:40px;
+ width:120px;height:120px;border:2px solid #fff;border-radius:50%
+}
+#stick{
+ width:50px;height:50px;background:#ff9800;border-radius:50%;
+ position:absolute;left:35px;top:35px
+}
+#fire{
+ position:absolute;bottom:60px;right:40px;
+ width:90px;height:90px;border-radius:50%;
+ background:red;color:#fff;font-size:18px
+}
+#crosshair{
+ position:absolute;left:50%;top:50%;
+ transform:translate(-50%,-50%);
+ color:white;font-size:26px;
+ pointer-events:none;z-index:6
+}
+#exitBtn{
+ position:absolute;inset:0;
+ display:none;justify-content:center;align-items:center;
+ background:rgba(0,0,0,.8);z-index:20
+}
+</style>
+</head>
+
+<body>
+
+<!-- MENÜ -->
+<div id="menu" class="screen">
+<h1>🔥 ClashZone 3D</h1>
+
+<select id="charSelect">
+<option value="jigar">Jigar (120 Can)</option>
+<option value="hero">Hero (100 Can)</option>
+<option value="erhavo">Erhavo (150 Can)</option>
+</select>
+
+<select id="difficulty">
+<option value="1">Orta</option>
+<option value="2">İleri</option>
+<option value="3">Çok İleri</option>
+</select>
+
+<button onclick="startGame()">OYNA</button>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+Can: <span id="hpEl"></span><br>
+Kalan Düşman: <span id="enemyEl"></span><br>
+Kupa: <span id="cupEl">0</span>
+</div>
+
+<div id="joy"><div id="stick"></div></div>
+<button id="fire">ATEŞ</button>
+<div id="crosshair">✖</div>
+
+<div id="exitBtn">
+<button onclick="exitGame()">OYUNDAN ÇIK</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+<script>
+let scene,camera,renderer;
+let player,gun,bots=[],bullets=[];
+let moveX=0,moveZ=0;
+let hp=100,diff=1;
+let cups=0;
+let raycaster=new THREE.Raycaster();
+let gameEnded=false;
+
+const TOTAL_BOTS = 15;
+const CUP_PER_KILL = 2;
+
+const characters={
+ jigar:{hp:120},
+ hero:{hp:100},
+ erhavo:{hp:150}
+};
+
+function startGame(){
+ gameEnded=false;
+ bots=[]; bullets=[];
+ cups=0;
+ cupEl.innerText=cups;
+
+ let c=charSelect.value;
+ diff=parseInt(difficulty.value);
+ hp=characters[c].hp;
+ hpEl.innerText=hp;
+ enemyEl.innerText=TOTAL_BOTS;
+
+ menu.style.display="none";
+ exitBtn.style.display="none";
+
+ init3D();
+ animate();
+}
+
+function init3D(){
+ scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x202020);
+
+ camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,1000);
+
+ renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setSize(innerWidth,innerHeight);
+ document.body.appendChild(renderer.domElement);
+
+ let light=new THREE.DirectionalLight(0xffffff,1);
+ light.position.set(5,10,5);
+ scene.add(light);
+
+ let floor=new THREE.Mesh(
+  new THREE.PlaneGeometry(100,100),
+  new THREE.MeshStandardMaterial({color:0x444444})
+ );
+ floor.rotation.x=-Math.PI/2;
+ scene.add(floor);
+
+ player=new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.6,1.5),
+  new THREE.MeshStandardMaterial({color:0x00ff00})
+ );
+ player.position.y=1;
+ scene.add(player);
+
+ gun=new THREE.Mesh(
+  new THREE.BoxGeometry(0.2,0.2,1),
+  new THREE.MeshStandardMaterial({color:0x222222})
+ );
+ gun.position.set(0.4,0.3,-0.8);
+ camera.add(gun);
+ player.add(camera);
+ camera.position.set(0,0.8,0);
+
+ for(let i=0;i<TOTAL_BOTS;i++){
+  let bot=new THREE.Mesh(
+   new THREE.CapsuleGeometry(0.6,1.5),
+   new THREE.MeshStandardMaterial({color:0xff0000})
+  );
+  bot.position.set(Math.random()*40-20,1,Math.random()*40-20);
+  scene.add(bot);
+  bots.push(bot);
+ }
+}
+
+fire.onclick=shoot;
+
+function shoot(){
+ if(gameEnded) return;
+ let dir=new THREE.Vector3();
+ camera.getWorldDirection(dir);
+
+ let b=new THREE.Mesh(
+  new THREE.SphereGeometry(0.2),
+  new THREE.MeshBasicMaterial({color:0xffff00})
+ );
+ b.position.copy(player.position);
+ b.userData.v=dir.multiplyScalar(1.2);
+ scene.add(b);
+ bullets.push(b);
+}
+
+function animate(){
+ if(gameEnded) return;
+ requestAnimationFrame(animate);
+
+ player.position.x+=moveX*0.15;
+ player.position.z+=moveZ*0.15;
+
+ camera.position.y=0.8;
+ raycaster.setFromCamera({x:0,y:0},camera);
+
+ bots.forEach(bot=>{
+  bot.position.x+=(player.position.x-bot.position.x)*0.002*diff;
+  bot.position.z+=(player.position.z-bot.position.z)*0.002*diff;
+
+  if(raycaster.intersectObject(bot).length){
+   bot.scale.set(1.35,1.35,1.35);
+  }else{
+   bot.scale.set(1,1,1);
+  }
+ });
+
+ bullets.forEach((b,bi)=>{
+  b.position.add(b.userData.v);
+  bots.forEach((bot,ci)=>{
+   if(b.position.distanceTo(bot.position)<1){
+    scene.remove(bot);
+    bots.splice(ci,1);
+
+    cups += CUP_PER_KILL;
+    cupEl.innerText = cups;
+    enemyEl.innerText = bots.length;
+
+    scene.remove(b);
+    bullets.splice(bi,1);
+
+    if(bots.length===0){
+     gameEnded=true;
+     exitBtn.style.display="flex";
+    }
+   }
+  });
+ });
+
+ camera.lookAt(player.position.x,player.position.y+0.8,player.position.z-1);
+ renderer.render(scene,camera);
+}
+
+function exitGame(){
+ location.reload();
+}
+
+// JOYSTICK
+joy.addEventListener("touchmove",e=>{
+ let r=joy.getBoundingClientRect();
+ moveX=(e.touches[0].clientX-r.left-60)/50;
+ moveZ=(e.touches[0].clientY-r.top-60)/50;
+});
+joy.addEventListener("touchend",()=>{moveX=0;moveZ=0});
+</script>
+</body>
+</html>
